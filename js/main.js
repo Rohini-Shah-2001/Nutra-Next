@@ -442,8 +442,10 @@ document.addEventListener('DOMContentLoaded', () => {
           subject: 'New Nutra Next Newsletter Subscriber',
           replyto: emailVal,
           form_type: 'Newsletter Subscription',
+          name: 'Newsletter Subscriber',
           email: emailVal,
-          source_page: window.location.pathname
+          message: `Weekly Nutra Next digest subscription request from ${emailVal} (Page: ${window.location.pathname || '/'})`,
+          source_page: window.location.pathname || '/'
         },
         FORM_CONFIG.newsletterWebhookUrl,
         'Subscribed! Watch your inbox every Thursday for unbiased Nutra Next research.',
