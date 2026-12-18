@@ -1,0 +1,16 @@
+# OS & Editor temporary files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*.tmp
+~*
+
+# Node dependencies (if added later)
+node_modules/
+
+# Background GitHub Auto-Sync runtime files
+scripts/.auto-sync.log
+scripts/.auto-sync.pid
+scripts/.auto-sync.lock
