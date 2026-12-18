@@ -296,8 +296,8 @@ document.addEventListener('DOMContentLoaded', () => {
   //   Option B (Google Sheets): Paste your deployed Google Apps Script Web App URL
   //   (See scripts/google-sheets-webhook.gs for the copy-paste Google Sheet script)
   const FORM_CONFIG = {
-    web3FormsKey: '',
-    googleSheetUrl: '',
+    web3FormsKey: '155eb84a-d612-490e-bd83-083ee0e99f58',
+    googleSheetUrl: 'https://script.google.com/macros/s/AKfycbz4aApV4V7i-ihb9fI4ludK_EbnLrZ7hQ8eIfkCER8hr5xdeHLB1pBw_-9aI3QEhVfMWg/exec',
     contactWebhookUrl: '',
     newsletterWebhookUrl: ''
   };
