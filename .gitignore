@@ -14,3 +14,4 @@ node_modules/
 scripts/.auto-sync.log
 scripts/.auto-sync.pid
 scripts/.auto-sync.lock
+scripts/.test_*
