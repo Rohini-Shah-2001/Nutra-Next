@@ -20,6 +20,7 @@ Science-backed nutrition guides, clinical research breakdowns, and honest supple
 A silent Windows background watcher (`scripts/git-auto-sync.ps1`, registered to start at login via Windows Task Scheduler task `NutraNext-GitHub-AutoSync`) monitors this folder (`e:\AG NUTRA NEXT`). Whenever you edit or save website files, it automatically commits and pushes updates to this GitHub repository after a short 5-second debounce.
 
 ### Managing Auto-Sync Manually
-- **Start / Resume Watcher:** Double-click `scripts/start-auto-sync.vbs`
+- **Repository:** `https://github.com/Rohini-Shah-2001/Nutra-Next` (Private)
+- **Start / Resume Watcher:** Double-click `scripts/start-auto-sync.vbs` (or run Windows Scheduled Task `NutraNext-GitHub-AutoSync`)
 - **Stop Watcher:** Run `powershell -ExecutionPolicy Bypass -File scripts/stop-auto-sync.ps1`
 - **View Sync History:** Check `scripts/.auto-sync.log` (gitignored locally)
