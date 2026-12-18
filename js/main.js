@@ -289,14 +289,15 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ------------------------------------------------------------------------
-  // 5. Real Form Delivery Setup (Web3Forms / Formspree / Google Sheets) + Fallback
+  // 5. Dual Form Delivery (Option A: Web3Forms Email + Option B: Google Sheets)
   // ------------------------------------------------------------------------
-  // To receive real emails & view submissions in your inbox:
-  //   1. Get a free Access Key at https://web3forms.com using contact@nutranext.co.in (or your Gmail)
-  //   2. Paste your key below inside web3FormsKey: '...'
-  //   OR paste a Formspree / Google Apps Script webhook URL in contactWebhookUrl / newsletterWebhookUrl.
+  // Runs BOTH Option A and Option B simultaneously whenever configured:
+  //   Option A (Email Inbox): Paste your free Web3Forms Access Key (https://web3forms.com)
+  //   Option B (Google Sheets): Paste your deployed Google Apps Script Web App URL
+  //   (See scripts/google-sheets-webhook.gs for the copy-paste Google Sheet script)
   const FORM_CONFIG = {
     web3FormsKey: '',
+    googleSheetUrl: '',
     contactWebhookUrl: '',
     newsletterWebhookUrl: ''
   };
@@ -327,14 +328,17 @@ document.addEventListener('DOMContentLoaded', () => {
     feedback.appendChild(textSpan);
   };
 
-  const submitFormPayload = async (form, payload, webhookUrl, successMsg, isDarkSurface) => {
+  const submitFormPayload = async (form, payload, customWebhookUrl, successMsg, isDarkSurface) => {
     const submitBtn = form.querySelector('button[type="submit"]');
     const origBtnText = submitBtn ? submitBtn.textContent : '';
-    const targetUrl = webhookUrl || (FORM_CONFIG.web3FormsKey ? 'https://api.web3forms.com/submit' : '');
 
-    if (!targetUrl) {
-      // Static HTML preview mode until Web3Forms key, Formspree URL, or WordPress backend is connected
-      console.info('[Nutra Next Form Preview]', payload);
+    const hasWeb3Forms = Boolean(FORM_CONFIG.web3FormsKey && FORM_CONFIG.web3FormsKey.trim());
+    const sheetUrl = FORM_CONFIG.googleSheetUrl && FORM_CONFIG.googleSheetUrl.trim();
+    const webhookUrl = customWebhookUrl && customWebhookUrl.trim();
+
+    if (!hasWeb3Forms && !sheetUrl && !webhookUrl) {
+      // Preview mode until Option A (Web3Forms Key) and/or Option B (Google Sheet URL) are pasted above
+      console.info('[Nutra Next Form Preview - Add web3FormsKey & googleSheetUrl in js/main.js]', payload);
       showFormFeedback(form, successMsg, { isDarkSurface });
       form.reset();
       return;
@@ -345,20 +349,65 @@ document.addEventListener('DOMContentLoaded', () => {
       submitBtn.textContent = 'Sending...';
     }
 
+    const tasks = [];
+
+    // Option A: Web3Forms -> Delivers formatted email directly to your inbox
+    if (hasWeb3Forms) {
+      tasks.push(
+        fetch('https://api.web3forms.com/submit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            access_key: FORM_CONFIG.web3FormsKey.trim(),
+            botcheck: false,
+            ...payload
+          })
+        }).then(async (res) => {
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || data.success === false) {
+            throw new Error(data.message || 'Web3Forms submission failed');
+          }
+          return data;
+        })
+      );
+    }
+
+    // Option B1: Google Apps Script -> Appends row into Google Sheet (no CORS preflight issues)
+    if (sheetUrl) {
+      tasks.push(
+        fetch(sheetUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        })
+      );
+    }
+
+    // Option B2 (Optional): Formspree or custom JSON endpoint
+    if (webhookUrl) {
+      tasks.push(
+        fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify(payload)
+        }).then((res) => {
+          if (!res.ok) throw new Error('Webhook submission failed');
+          return res;
+        })
+      );
+    }
+
     try {
-      const bodyPayload = webhookUrl
-        ? payload
-        : { access_key: FORM_CONFIG.web3FormsKey, ...payload };
+      const results = await Promise.allSettled(tasks);
+      const anySucceeded = results.some((r) => r.status === 'fulfilled');
+      const failures = results.filter((r) => r.status === 'rejected');
 
-      const res = await fetch(targetUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(bodyPayload)
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.success === false) {
-        throw new Error(data.message || 'Submission failed');
+      if (!anySucceeded) {
+        throw failures[0].reason;
+      }
+      if (failures.length > 0) {
+        console.warn('[Nutra Next Partial Form Warning]', failures.map((f) => f.reason));
       }
 
       showFormFeedback(form, successMsg, { isDarkSurface });
@@ -389,6 +438,9 @@ document.addEventListener('DOMContentLoaded', () => {
       submitFormPayload(
         form,
         {
+          from_name: 'Nutra Next Newsletter',
+          subject: 'New Nutra Next Newsletter Subscriber',
+          replyto: emailVal,
           form_type: 'Newsletter Subscription',
           email: emailVal,
           source_page: window.location.pathname
@@ -409,15 +461,20 @@ document.addEventListener('DOMContentLoaded', () => {
       const subjectInput = form.querySelector('#contact-subject');
       const messageInput = form.querySelector('#contact-message');
 
-      const senderName = nameInput && nameInput.value.trim() ? nameInput.value.trim() : 'there';
+      const senderName = nameInput && nameInput.value.trim() ? nameInput.value.trim() : 'Visitor';
+      const senderEmail = emailInput ? emailInput.value.trim() : '';
+      const selectedSubject = subjectInput ? subjectInput.value : 'General Inquiry';
 
       submitFormPayload(
         form,
         {
+          from_name: 'Nutra Next Contact Form',
+          subject: `[Nutra Next] ${selectedSubject}`,
+          replyto: senderEmail,
           form_type: 'Contact Form Message',
           name: senderName,
-          email: emailInput ? emailInput.value.trim() : '',
-          subject: subjectInput ? subjectInput.value : 'General Inquiry',
+          email: senderEmail,
+          topic: selectedSubject,
           message: messageInput ? messageInput.value.trim() : '',
           source_page: window.location.pathname
         },
