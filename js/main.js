@@ -289,11 +289,17 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ------------------------------------------------------------------------
-  // 5. Option A (Locked): Web3Forms Email Delivery for Newsletter & Contact
+  // 5. Real Form Delivery Setup (Web3Forms / Formspree / Google Sheets) + Fallback
   // ------------------------------------------------------------------------
-  // Step 1: Go to https://web3forms.com and generate your free Access Key with your email.
-  // Step 2: Paste your Access Key below inside WEB3FORMS_ACCESS_KEY (e.g., 'xxxxxxxx-xxxx-...')
-  const WEB3FORMS_ACCESS_KEY = '';
+  // To receive real emails & view submissions in your inbox:
+  //   1. Get a free Access Key at https://web3forms.com using contact@nutranext.co.in (or your Gmail)
+  //   2. Paste your key below inside web3FormsKey: '...'
+  //   OR paste a Formspree / Google Apps Script webhook URL in contactWebhookUrl / newsletterWebhookUrl.
+  const FORM_CONFIG = {
+    web3FormsKey: '',
+    contactWebhookUrl: '',
+    newsletterWebhookUrl: ''
+  };
 
   const showFormFeedback = (form, message, { isDarkSurface = false, isError = false } = {}) => {
     let feedback = form.nextElementSibling;
@@ -321,13 +327,14 @@ document.addEventListener('DOMContentLoaded', () => {
     feedback.appendChild(textSpan);
   };
 
-  const submitViaWeb3Forms = async (form, payload, successMsg, isDarkSurface) => {
+  const submitFormPayload = async (form, payload, webhookUrl, successMsg, isDarkSurface) => {
     const submitBtn = form.querySelector('button[type="submit"]');
     const origBtnText = submitBtn ? submitBtn.textContent : '';
+    const targetUrl = webhookUrl || (FORM_CONFIG.web3FormsKey ? 'https://api.web3forms.com/submit' : '');
 
-    if (!WEB3FORMS_ACCESS_KEY) {
-      // Preview mode until Web3Forms Access Key is pasted above
-      console.info('[Nutra Next Web3Forms Preview - Add WEB3FORMS_ACCESS_KEY to activate email delivery]', payload);
+    if (!targetUrl) {
+      // Static HTML preview mode until Web3Forms key, Formspree URL, or WordPress backend is connected
+      console.info('[Nutra Next Form Preview]', payload);
       showFormFeedback(form, successMsg, { isDarkSurface });
       form.reset();
       return;
@@ -339,14 +346,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     try {
-      const res = await fetch('https://api.web3forms.com/submit', {
+      const bodyPayload = webhookUrl
+        ? payload
+        : { access_key: FORM_CONFIG.web3FormsKey, ...payload };
+
+      const res = await fetch(targetUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          access_key: WEB3FORMS_ACCESS_KEY,
-          botcheck: false,
-          ...payload
-        })
+        body: JSON.stringify(bodyPayload)
       });
 
       const data = await res.json().catch(() => ({}));
@@ -357,7 +364,7 @@ document.addEventListener('DOMContentLoaded', () => {
       showFormFeedback(form, successMsg, { isDarkSurface });
       form.reset();
     } catch (err) {
-      console.error('[Nutra Next Web3Forms Error]', err);
+      console.error('[Nutra Next Form Error]', err);
       showFormFeedback(
         form,
         'Could not send right now. Please try again or email us directly at contact@nutranext.co.in.',
@@ -379,16 +386,14 @@ document.addEventListener('DOMContentLoaded', () => {
       const emailVal = emailInput ? emailInput.value.trim() : '';
       if (!emailVal) return;
 
-      submitViaWeb3Forms(
+      submitFormPayload(
         form,
         {
-          from_name: 'Nutra Next Newsletter',
-          subject: 'New Nutra Next Newsletter Subscriber',
-          replyto: emailVal,
           form_type: 'Newsletter Subscription',
           email: emailVal,
           source_page: window.location.pathname
         },
+        FORM_CONFIG.newsletterWebhookUrl,
         'Subscribed! Watch your inbox every Thursday for unbiased Nutra Next research.',
         true
       );
@@ -404,23 +409,19 @@ document.addEventListener('DOMContentLoaded', () => {
       const subjectInput = form.querySelector('#contact-subject');
       const messageInput = form.querySelector('#contact-message');
 
-      const senderName = nameInput && nameInput.value.trim() ? nameInput.value.trim() : 'Visitor';
-      const senderEmail = emailInput ? emailInput.value.trim() : '';
-      const selectedSubject = subjectInput ? subjectInput.value : 'General Inquiry';
+      const senderName = nameInput && nameInput.value.trim() ? nameInput.value.trim() : 'there';
 
-      submitViaWeb3Forms(
+      submitFormPayload(
         form,
         {
-          from_name: 'Nutra Next Contact Form',
-          subject: `[Nutra Next] ${selectedSubject}`,
-          replyto: senderEmail,
           form_type: 'Contact Form Message',
           name: senderName,
-          email: senderEmail,
-          topic: selectedSubject,
+          email: emailInput ? emailInput.value.trim() : '',
+          subject: subjectInput ? subjectInput.value : 'General Inquiry',
           message: messageInput ? messageInput.value.trim() : '',
           source_page: window.location.pathname
         },
+        FORM_CONFIG.contactWebhookUrl,
         `Thank you, ${senderName}! Your message has been received. Krishna and our team typically respond within 24\u201348 business hours.`,
         false
       );
