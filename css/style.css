@@ -2020,6 +2020,17 @@ article ol:not([class]) > li::marker {
   color: #143021;
 }
 
+.form-feedback-banner.form-feedback-error {
+  background-color: #fef2f2;
+  border-color: #f3c4c4;
+  color: #991b1b;
+}
+
+.form-feedback-banner.form-feedback-error .feedback-check {
+  background-color: #dc2626;
+  color: #ffffff;
+}
+
 @keyframes fadeSlideUp {
   from {
     opacity: 0;

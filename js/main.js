@@ -289,32 +289,93 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ------------------------------------------------------------------------
-  // 5. Safe Inline Form Confirmation (No Native alert() Popups)
+  // 5. Real Form Delivery Setup (Web3Forms / Formspree / Google Sheets) + Fallback
   // ------------------------------------------------------------------------
-  const showFormFeedback = (form, message, isDarkSurface = false) => {
+  // To receive real emails & view submissions in your inbox:
+  //   1. Get a free Access Key at https://web3forms.com using contact@nutranext.co.in (or your Gmail)
+  //   2. Paste your key below inside web3FormsKey: '...'
+  //   OR paste a Formspree / Google Apps Script webhook URL in contactWebhookUrl / newsletterWebhookUrl.
+  const FORM_CONFIG = {
+    web3FormsKey: '',
+    contactWebhookUrl: '',
+    newsletterWebhookUrl: ''
+  };
+
+  const showFormFeedback = (form, message, { isDarkSurface = false, isError = false } = {}) => {
     let feedback = form.nextElementSibling;
     if (!feedback || !feedback.classList.contains('form-feedback-banner')) {
       feedback = document.createElement('div');
-      feedback.className = isDarkSurface
-        ? 'form-feedback-banner form-feedback-dark'
-        : 'form-feedback-banner';
       feedback.setAttribute('role', 'status');
       feedback.setAttribute('aria-live', 'polite');
       form.insertAdjacentElement('afterend', feedback);
     }
 
+    feedback.className = 'form-feedback-banner visible';
+    if (isDarkSurface && !isError) feedback.classList.add('form-feedback-dark');
+    if (isError) feedback.classList.add('form-feedback-error');
+
     feedback.textContent = '';
     const iconSpan = document.createElement('span');
     iconSpan.className = 'feedback-check';
     iconSpan.setAttribute('aria-hidden', 'true');
-    iconSpan.textContent = '\u2713';
+    iconSpan.textContent = isError ? '!' : '\u2713';
 
     const textSpan = document.createElement('span');
     textSpan.textContent = message;
 
     feedback.appendChild(iconSpan);
     feedback.appendChild(textSpan);
-    feedback.classList.add('visible');
+  };
+
+  const submitFormPayload = async (form, payload, webhookUrl, successMsg, isDarkSurface) => {
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const origBtnText = submitBtn ? submitBtn.textContent : '';
+    const targetUrl = webhookUrl || (FORM_CONFIG.web3FormsKey ? 'https://api.web3forms.com/submit' : '');
+
+    if (!targetUrl) {
+      // Static HTML preview mode until Web3Forms key, Formspree URL, or WordPress backend is connected
+      console.info('[Nutra Next Form Preview]', payload);
+      showFormFeedback(form, successMsg, { isDarkSurface });
+      form.reset();
+      return;
+    }
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Sending...';
+    }
+
+    try {
+      const bodyPayload = webhookUrl
+        ? payload
+        : { access_key: FORM_CONFIG.web3FormsKey, ...payload };
+
+      const res = await fetch(targetUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(bodyPayload)
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === false) {
+        throw new Error(data.message || 'Submission failed');
+      }
+
+      showFormFeedback(form, successMsg, { isDarkSurface });
+      form.reset();
+    } catch (err) {
+      console.error('[Nutra Next Form Error]', err);
+      showFormFeedback(
+        form,
+        'Could not send right now. Please try again or email us directly at contact@nutranext.co.in.',
+        { isDarkSurface, isError: true }
+      );
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = origBtnText;
+      }
+    }
   };
 
   document.querySelectorAll('.newsletter-form').forEach(form => {
@@ -324,12 +385,18 @@ document.addEventListener('DOMContentLoaded', () => {
       const emailInput = form.querySelector('input[type="email"]');
       const emailVal = emailInput ? emailInput.value.trim() : '';
       if (!emailVal) return;
-      showFormFeedback(
+
+      submitFormPayload(
         form,
+        {
+          form_type: 'Newsletter Subscription',
+          email: emailVal,
+          source_page: window.location.pathname
+        },
+        FORM_CONFIG.newsletterWebhookUrl,
         'Subscribed! Watch your inbox every Thursday for unbiased Nutra Next research.',
         true
       );
-      form.reset();
     });
   });
 
@@ -338,13 +405,26 @@ document.addEventListener('DOMContentLoaded', () => {
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const nameInput = form.querySelector('#contact-name');
+      const emailInput = form.querySelector('#contact-email');
+      const subjectInput = form.querySelector('#contact-subject');
+      const messageInput = form.querySelector('#contact-message');
+
       const senderName = nameInput && nameInput.value.trim() ? nameInput.value.trim() : 'there';
-      showFormFeedback(
+
+      submitFormPayload(
         form,
+        {
+          form_type: 'Contact Form Message',
+          name: senderName,
+          email: emailInput ? emailInput.value.trim() : '',
+          subject: subjectInput ? subjectInput.value : 'General Inquiry',
+          message: messageInput ? messageInput.value.trim() : '',
+          source_page: window.location.pathname
+        },
+        FORM_CONFIG.contactWebhookUrl,
         `Thank you, ${senderName}! Your message has been received. Krishna and our team typically respond within 24\u201348 business hours.`,
         false
       );
-      form.reset();
     });
   });
 });
